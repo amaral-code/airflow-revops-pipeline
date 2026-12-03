@@ -103,7 +103,7 @@ def test_dbt_diz_qual_teste_falhou(tmp_path):
     os.replace(tmp_path / DIA, tmp_path / "bom")
     os.replace(tmp_path / "ruim", tmp_path / DIA)
     banco.carregar(DIA, tmp_path)
-    with pytest.raises(warehouse.DbtFalhou, match="relationships_lim_tickets"):
+    with pytest.raises(warehouse.TestesFalharam, match="relationships_lim_tickets"):
         warehouse.construir("limpo", DIA)
 
 

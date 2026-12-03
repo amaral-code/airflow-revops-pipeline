@@ -7,7 +7,11 @@ from pathlib import Path
 
 
 class DbtFalhou(Exception):
-    pass
+    """Não rodou até o fim (banco fora, por exemplo). Vale tentar de novo."""
+
+
+class TestesFalharam(DbtFalhou):
+    """O dado é que está errado. Tentar de novo não resolve."""
 
 
 def montar(camada: str, dia: str, refazer: bool, saida: str) -> list[str]:
@@ -27,6 +31,8 @@ def construir(camada: str, dia: str, refazer: bool = False) -> None:
             arq = Path(saida) / "run_results.json"
             ruins = []
             if arq.exists():
-                ruins = [x["unique_id"].split(".")[2] for x in json.loads(arq.read_text(encoding="utf-8"))["results"]
-                         if x["status"] in ("fail", "error")]
-            raise DbtFalhou(f"camada {camada}: " + (", ".join(ruins) or (r.stderr or r.stdout)[-500:]))
+                resultados = json.loads(arq.read_text(encoding="utf-8"))["results"]
+                ruins = [x["unique_id"].split(".")[2] for x in resultados if x["status"] == "fail"]
+            if ruins:
+                raise TestesFalharam(f"camada {camada}: {', '.join(ruins)}")
+            raise DbtFalhou(f"camada {camada}: {(r.stderr or r.stdout)[-800:]}")
