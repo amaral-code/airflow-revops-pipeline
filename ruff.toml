@@ -1,0 +1,9 @@
+# lint do CI/CD: erros reais (F), estilo PEP 8 (E), ordem dos imports (I), armadilhas (B) e sintaxe moderna (UP)
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", "saida", "mdapi", "data"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+# linha longa fica com o formatador; lambda nomeada, zip sem strict e nome curto em conta são escolhas do código
+ignore = ["E501", "E731", "E741", "B905", "B008"]
