@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+
+  testes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: novatech
+          POSTGRES_PASSWORD: novatech
+          POSTGRES_DB: novatech
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: novatech
+      PGPASSWORD: novatech
+      PGDATABASE: novatech
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m venv /tmp/dbt && /tmp/dbt/bin/pip install -q dbt-core==1.12.8 dbt-postgres==1.11.0
+      - run: git clone -q --depth 1 --branch v1.0.0 https://github.com/amaral-code/dbt-novatech-warehouse /tmp/dbt07
+      - run: pytest -q
+        env:
+          DBT_BIN: /tmp/dbt/bin/dbt
+          DBT_PROJETO: /tmp/dbt07
+
+  # Airflow de verdade, com banco derrubado e arquivo truncado
+  orquestracao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: novatech
+      PGPASSWORD: novatech
+      PGDATABASE: novatech
+      PIPELINE_ESPERA: "10"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg[binary]==3.3.9
+      - run: docker compose up -d --build
+      - name: Esperar a DAG aparecer, sem erro de importação
+        run: |
+          for i in $(seq 60); do
+            docker compose exec -T airflow airflow dags list -o plain 2>/dev/null | grep -q revops_diario && break
+            sleep 5
+          done
+          docker compose exec -T airflow airflow dags list -o plain | grep revops_diario
+      - run: python -u tests/cenarios.py
+        env:
+          AIRFLOW_CMD: docker compose exec -T airflow airflow
+          BANCO_PARA: docker compose stop warehouse
+          BANCO_VOLTA: docker compose up -d --wait warehouse
+      - if: failure()
+        run: docker compose logs --tail 150 airflow

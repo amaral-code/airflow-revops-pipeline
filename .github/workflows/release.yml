@@ -1,0 +1,31 @@
+name: Release
+
+# CD: cada tag vX.Y.Z constrói a imagem, confere que a DAG carrega e publica a release com a imagem no GHCR.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      IMAGEM: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t "$IMAGEM" .
+      - name: A DAG carrega nesta imagem
+        run: docker run --rm "$IMAGEM" bash -c "airflow db migrate > /dev/null 2>&1 && python /opt/airflow/dags/revops_diario.py"
+      - name: Publicar a imagem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGEM"
+      - name: Publicar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" docker-compose.yml --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
