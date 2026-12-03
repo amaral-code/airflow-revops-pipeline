@@ -1,0 +1,3 @@
+novatech @ https://github.com/amaral-code/novatech-data-generator/archive/refs/tags/v1.1.1.zip
+psycopg[binary]
+pandas

@@ -1,0 +1,41 @@
+# tudo só no seu computador: as portas ficam presas em 127.0.0.1 e o e-mail cai no Mailpit
+services:
+  # banco do próprio Airflow, separado do warehouse: um pode cair sem levar o outro
+  meta:
+    image: postgres:18
+    environment: {POSTGRES_USER: airflow, POSTGRES_PASSWORD: airflow, POSTGRES_DB: airflow}
+    healthcheck: {test: [CMD, pg_isready, -U, airflow], interval: 5s, retries: 20}
+
+  warehouse:
+    image: postgres:18
+    environment: {POSTGRES_USER: novatech, POSTGRES_PASSWORD: novatech, POSTGRES_DB: novatech}
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck: {test: [CMD, pg_isready, -U, novatech], interval: 5s, retries: 20}
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports: ["127.0.0.1:8025:8025"]
+
+  airflow:
+    build: .
+    command: standalone
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@meta/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      # sem senha na tela, porque a porta só abre neste computador
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "False"
+      PGHOST: warehouse
+      PGPORT: "5432"
+      PGUSER: novatech
+      PGPASSWORD: novatech
+      PGDATABASE: novatech
+      PGCONNECT_TIMEOUT: "10"
+      PIPELINE_ESPERA: ${PIPELINE_ESPERA:-120}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      meta: {condition: service_healthy}
+      warehouse: {condition: service_healthy}
