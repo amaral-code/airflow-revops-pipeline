@@ -128,3 +128,49 @@ def test_falha_no_email_nao_marca_como_enviado(monkeypatch):
     enviados = []
     monkeypatch.setattr(resumo, "email", lambda *a: enviados.append(a))
     assert resumo.enviar(DIA, m) and len(enviados) == 1
+
+
+def _estragar(pasta, dia, tabela, mudar):
+    arq = pasta / dia / f"{tabela}.csv"
+    t = pd.read_csv(arq, dtype=str)
+    mudar(t)
+    t.to_csv(arq, index=False)
+
+
+@pytest.mark.xfail(strict=True, reason="conferir_mrr roda depois do dbt_estrela: o salto já foi publicado")
+def test_mrr_que_salta_nao_chega_a_estrela(tmp_path, caixa):
+    antes, _ = rodar(DIA, tmp_path)
+    dia = "2026-09-01"
+    extrair.gravar(dia, tmp_path)
+
+    # contas sem chamado nem fatura no dia: cancelar tudo delas passa por todos os testes do dbt
+    tickets = pd.read_csv(tmp_path / dia / "tickets.csv", dtype=str)
+    faturas = pd.read_csv(tmp_path / dia / "invoices.csv", dtype=str)
+    com_movimento = set(tickets.loc[tickets["opened_at"].str[:10] >= dia, "account_id"])
+    com_movimento |= set(faturas.loc[faturas["invoice_date"].str[:10] >= dia, "account_id"])
+
+    def cancela_um_terco(t):
+        # parece de verdade: status e data batem, e nada vem depois. Só o tamanho é estranho
+        ativas = t.index[t["end_date"].isna() & ~t["account_id"].isin(com_movimento)]
+        escolhidas = ativas[: len(t.index[t["end_date"].isna()]) // 3]
+        t.loc[escolhidas, ["status", "end_date"]] = ["cancelada", dia]
+    _estragar(tmp_path, dia, "subscriptions", cancela_um_terco)
+    banco.carregar(dia, tmp_path)
+    warehouse.construir("limpo", dia)
+    warehouse.construir("estrela", dia)
+    with pytest.raises(banco.CargaSuspeita, match="MRR"):
+        resumo.conferir_mrr(dia, resumo.medir(dia))
+    # o painel lê a estrela: ela tem de continuar com o MRR da véspera
+    assert resumo.medir(DIA)["mrr"] == antes["mrr"]
+
+
+@pytest.mark.xfail(strict=True, reason="erro de tipo no dado vira 'error' no dbt e é tratado como queda do banco")
+def test_texto_no_lugar_do_valor_nao_tenta_de_novo(tmp_path):
+    extrair.gravar(DIA, tmp_path)
+    _estragar(tmp_path, DIA, "subscriptions", lambda t: t.__setitem__("mrr", t["mrr"].where(t.index != 0, "R$ 10")))
+    banco.carregar(DIA, tmp_path)
+    # a camada limpa passa: são views, e nenhum teste dela lê o MRR
+    warehouse.construir("limpo", DIA)
+    # com DbtFalhou, o Airflow tentaria mais 3 vezes, com 2, 4 e 8 minutos de espera, antes de avisar
+    with pytest.raises(warehouse.TestesFalharam, match="fct_assinaturas"):
+        warehouse.construir("estrela", DIA)
