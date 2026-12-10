@@ -170,11 +170,10 @@ def test_texto_no_lugar_do_valor_nao_tenta_de_novo(tmp_path):
     extrair.gravar(DIA, tmp_path)
     _estragar(tmp_path, DIA, "subscriptions", lambda t: t.__setitem__("mrr", t["mrr"].where(t.index != 0, "R$ 10")))
     banco.carregar(DIA, tmp_path)
-    # a camada limpa passa: são views, e nenhum teste dela lê o MRR. A conferência do MRR já pega, sem nova tentativa
-    warehouse.construir("limpo", DIA)
+    # com o 07 v1.1.0, a regra da fatura lê o MRR já na camada limpa. O erro é do dado: sem nova tentativa
+    # (antes, como DbtFalhou, o Airflow tentaria mais 3 vezes, com 2, 4 e 8 minutos de espera, antes de avisar)
+    with pytest.raises(warehouse.TestesFalharam, match="fatura_bate_com_as_assinaturas"):
+        warehouse.construir("limpo", DIA)
+    # e a conferência do MRR, que vem logo depois, também diz que é o dado
     with pytest.raises(banco.CargaSuspeita, match="ilegível"):
         resumo.mrr_limpo(DIA)
-    # e, se a estrela fosse construída mesmo assim, o dbt também diz que é o dado
-    # com DbtFalhou, o Airflow tentaria mais 3 vezes, com 2, 4 e 8 minutos de espera, antes de avisar
-    with pytest.raises(warehouse.TestesFalharam, match="fct_assinaturas"):
-        warehouse.construir("estrela", DIA)

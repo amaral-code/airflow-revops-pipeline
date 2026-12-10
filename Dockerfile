@@ -2,7 +2,7 @@
 FROM apache/airflow:3.4.0-python3.12
 
 # o warehouse do projeto 07, em versão fixa
-ADD --chown=airflow:root https://github.com/amaral-code/dbt-novatech-warehouse.git#v1.0.0 /opt/dbt07
+ADD --chown=airflow:root https://github.com/amaral-code/dbt-novatech-warehouse.git#v1.1.0 /opt/dbt07
 
 # o dbt fica em outro ambiente: as dependências dele brigam com as do Airflow
 USER airflow

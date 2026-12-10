@@ -43,7 +43,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m venv /tmp/dbt && /tmp/dbt/bin/pip install -q dbt-core==1.12.8 dbt-postgres==1.11.0
-      - run: git clone -q --depth 1 --branch v1.0.0 https://github.com/amaral-code/dbt-novatech-warehouse /tmp/dbt07
+      - run: git clone -q --depth 1 --branch v1.1.0 https://github.com/amaral-code/dbt-novatech-warehouse /tmp/dbt07
       - run: pytest -q
         env:
           DBT_BIN: /tmp/dbt/bin/dbt
