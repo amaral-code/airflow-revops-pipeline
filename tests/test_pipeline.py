@@ -29,9 +29,12 @@ def rodar(dia, pasta):
     banco.carregar(dia, pasta)
     refazer = banco.precisa_refazer(dia)
     warehouse.construir("limpo", dia)
+    antes_de_publicar = resumo.mrr_limpo(dia)
+    resumo.conferir_mrr(dia, antes_de_publicar)
     warehouse.construir("estrela", dia, refazer)
     m = resumo.medir(dia)
-    resumo.conferir_mrr(dia, m)
+    # o que foi conferido é o que foi publicado
+    assert antes_de_publicar["mrr"] == m["mrr"]
     return m, resumo.enviar(dia, m)
 
 
@@ -137,7 +140,6 @@ def _estragar(pasta, dia, tabela, mudar):
     t.to_csv(arq, index=False)
 
 
-@pytest.mark.xfail(strict=True, reason="conferir_mrr roda depois do dbt_estrela: o salto já foi publicado")
 def test_mrr_que_salta_nao_chega_a_estrela(tmp_path, caixa):
     antes, _ = rodar(DIA, tmp_path)
     dia = "2026-09-01"
@@ -157,20 +159,22 @@ def test_mrr_que_salta_nao_chega_a_estrela(tmp_path, caixa):
     _estragar(tmp_path, dia, "subscriptions", cancela_um_terco)
     banco.carregar(dia, tmp_path)
     warehouse.construir("limpo", dia)
-    warehouse.construir("estrela", dia)
+    # na ordem da DAG: a conferência vem antes da estrela, e a falha para a execução ali
     with pytest.raises(banco.CargaSuspeita, match="MRR"):
-        resumo.conferir_mrr(dia, resumo.medir(dia))
+        resumo.conferir_mrr(dia, resumo.mrr_limpo(dia))
     # o painel lê a estrela: ela tem de continuar com o MRR da véspera
     assert resumo.medir(DIA)["mrr"] == antes["mrr"]
 
 
-@pytest.mark.xfail(strict=True, reason="erro de tipo no dado vira 'error' no dbt e é tratado como queda do banco")
 def test_texto_no_lugar_do_valor_nao_tenta_de_novo(tmp_path):
     extrair.gravar(DIA, tmp_path)
     _estragar(tmp_path, DIA, "subscriptions", lambda t: t.__setitem__("mrr", t["mrr"].where(t.index != 0, "R$ 10")))
     banco.carregar(DIA, tmp_path)
-    # a camada limpa passa: são views, e nenhum teste dela lê o MRR
+    # a camada limpa passa: são views, e nenhum teste dela lê o MRR. A conferência do MRR já pega, sem nova tentativa
     warehouse.construir("limpo", DIA)
+    with pytest.raises(banco.CargaSuspeita, match="ilegível"):
+        resumo.mrr_limpo(DIA)
+    # e, se a estrela fosse construída mesmo assim, o dbt também diz que é o dado
     # com DbtFalhou, o Airflow tentaria mais 3 vezes, com 2, 4 e 8 minutos de espera, antes de avisar
     with pytest.raises(warehouse.TestesFalharam, match="fct_assinaturas"):
         warehouse.construir("estrela", DIA)

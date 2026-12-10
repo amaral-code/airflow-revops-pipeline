@@ -26,6 +26,19 @@ def medir(dia: str) -> dict:
             "chamados_novos": novos, "chamados_abertos": abertos, "mrr_cancelado": cancelou}
 
 
+def mrr_limpo(dia: str) -> dict:
+    """O MRR da carga nova, lido da camada limpa (views sobre o bruto), antes de a estrela ser refeita.
+
+    Conferir na estrela era tarde: quando o salto era pego, o painel já mostrava o número novo.
+    """
+    try:
+        with psycopg.connect() as con:
+            return {"mrr": con.execute("select coalesce(sum(mrr), 0) from limpo.lim_assinaturas where fim is null").fetchone()[0]}
+    except psycopg.errors.DataError as e:
+        # texto no lugar do valor: é o dado, não o banco
+        raise CargaSuspeita(f"MRR ilegível na carga de {dia}: {e}") from e
+
+
 def conferir_mrr(dia: str, m: dict, limite: float = 0.20) -> None:
     """Compara com o resumo anterior mais próximo, se ele for da última semana."""
     with psycopg.connect() as con, con.cursor() as cur:

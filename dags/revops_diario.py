@@ -1,4 +1,4 @@
-"""Todo dia às 6h de Brasília: extrai a véspera, confere, carrega, roda o dbt e manda o resumo."""
+"""Todo dia às 6h de Brasília: extrai a véspera, confere, carrega, roda o dbt, confere o MRR antes de publicar e manda o resumo."""
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -83,8 +83,9 @@ def revops_diario():
 
     @task
     def conferir_mrr(dia: str) -> None:
+        # antes da estrela: o painel lê a estrela, e um salto pego depois já teria sido publicado
         from pipeline import resumo
-        _sem_nova_tentativa(resumo.conferir_mrr, dia, resumo.medir(dia))
+        _sem_nova_tentativa(lambda: resumo.conferir_mrr(dia, resumo.mrr_limpo(dia)))
 
     @task
     def enviar_resumo(dia: str) -> bool:
@@ -92,8 +93,8 @@ def revops_diario():
         return resumo.enviar(dia, resumo.medir(dia))
 
     dia = escolher_dia()
-    (conferir_volume(dia, extrair(dia)) >> carregar(dia) >> dbt_limpo(dia) >> dbt_estrela(dia)
-     >> conferir_mrr(dia) >> enviar_resumo(dia))
+    (conferir_volume(dia, extrair(dia)) >> carregar(dia) >> dbt_limpo(dia) >> conferir_mrr(dia)
+     >> dbt_estrela(dia) >> enviar_resumo(dia))
 
 
 revops_diario()
