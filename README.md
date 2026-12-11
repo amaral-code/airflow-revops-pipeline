@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/amaral-code/airflow-revops-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/amaral-code/airflow-revops-pipeline/actions/workflows/ci.yml) [![Release](https://github.com/amaral-code/airflow-revops-pipeline/actions/workflows/release.yml/badge.svg)](https://github.com/amaral-code/airflow-revops-pipeline/actions/workflows/release.yml)
 
-[English below](#english)
+[English](README.en.md)
 
 Todo dia às 6h de Brasília, o Airflow extrai a véspera, confere, carrega, roda o [warehouse em dbt](https://github.com/amaral-code/dbt-novatech-warehouse) (07) e manda um resumo por e-mail. As falhas são provocadas de propósito, num Airflow de verdade. Os dados são sintéticos, do [gerador](https://github.com/amaral-code/novatech-data-generator) (01); a NovaTech é fictícia. É o projeto 08 da série.
 
@@ -129,16 +129,6 @@ docker compose exec airflow airflow dags trigger revops_diario --conf '{"dia": "
 
 As portas abrem só neste computador, e as senhas do `docker-compose.yml` são de teste: não use em servidor.
 
----
-
-## English
-
-Daily RevOps pipeline for NovaTech, a fictional B2B SaaS (synthetic data), orchestrated with **Apache Airflow 3.4**: extract the previous day, check volume, load, build the [dbt warehouse](https://github.com/amaral-code/dbt-novatech-warehouse) layer by layer, check MRR and email a summary. Project 08 of a series.
-
-**One-minute pitch.** Infrastructure failures retry with backoff; bad data stops at once with one alert. **What went wrong:** the MRR check caught a jump, but ran after the star schema was rebuilt, so with a third of active subscriptions cancelled in one day the dashboard already showed R$ 565,395 instead of R$ 832,766. And text in the MRR column was treated as the database being down (3 retries, 14 minutes, then the alert). The MRR check now reads the clean layer before the star is built, and PostgreSQL data errors are classified as bad data. Decisions and alternatives in `docs/decisoes.md`, incident steps in `docs/runbook.md`.
-
-**Result.** Five situations were exercised on a real Airflow: scheduled run, manual run, the same day twice (no duplicate email), a truncated table (stopped before load, one alert, no retry) and the warehouse down (retried, finished, no false alarm). Going back in time rebuilds the incremental fact and gives the same numbers. Infrastructure failures are retried with exponential backoff; bad data is not. `docker compose up` brings everything, with a local mailbox.
-
-## Licença · License
+## Licença
 
 MIT
